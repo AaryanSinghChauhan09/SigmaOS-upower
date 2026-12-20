@@ -1,55 +1,56 @@
 ---
 name: sigmaos-upower-maintenance
-description: "Maintain SigmaOS-upower (system): upower-compatible power management daemon — power_supply enumeration, device state machine, sysfs backends"
+description: Maintenance rules, current status, competitor gap analysis, and verification gates for SigmaOS-upower.
 ---
 
-# SigmaOS-upower Maintenance & Parity Skill
+# SigmaOS-upower — Component Maintenance Skill
 
-Use this skill whenever modifying `SigmaOS-upower` code, manifests, tests, or documentation.
+Use this skill whenever modifying `SigmaOS-upower` code, tests, manifests, or documentation.
 
-## 1. Current Component Status (Observed)
+## 1. Component Identity
 
-- **Component:** `SigmaOS-upower` · **Version:** `0.1.0` · **Category:** `system` · **Maturity:** `Implemented`
-- **Primary Language:** `Rust` · **Source Files:** 2 (~748 non-empty LOC) · **Dedicated Test Files:** 0 (`tests/` absent — unit tests live in `src/`)
-- **Rust Safety Guard (`#![forbid(unsafe_code)]`):** Yes
-- **Provides:** `upower`, `sigmaos-upower`
-- **Depends On:** None declared
-- **Test Evidence:** `cargo test` per COMPONENT.toml
-- **Next Milestone:** udev integration + suspend/hibernate hooks
+| Field | Value |
+|-------|-------|
+| **Name** | `SigmaOS-upower` |
+| **Kebab** | `upower` |
+| **Description** | Power management daemon for SigmaOS — battery, power source, and device power monitoring |
+| **Version** | 0.1.0 |
+| **Kind** | component |
+| **Category** | Utilities |
+| **Language** | rust |
+| **License** | GPL-3.0-or-later |
+| **Tier** | Not recorded |
+| **Provides** | "upower", "sigmaos-upower" |
+| **Depends on** | None declared |
 
-## 2. Source of Truth
+## 2. Current Status
 
-- `COMPONENT.toml`: component contract (`provides`, `depends_on`), version, and maturity.
-- `AGENTS.md` & `wiki/`: current working status, connections, and dated roadmap.
-- `tools-sigmaos.sh`: fleet interconnect hook.
-- Key source files: `src/lib.rs` (device model, backends, manager), `src/main.rs` (CLI/monitor loop)
+- **Working State:** Not recorded
+- **Maturity:** Not recorded
+- **Test Evidence:** Not recorded
+- **Next Milestone:** Not recorded
+- **CI Workflows:** Not recorded
+- **Git State:** Not recorded
 
-## 3. Domain Rules & Open-Source OS Parity (Power Management, upower conventions)
+## 3. Rules & Guidelines
 
-- **Competitor Parity Benchmarks (Internal Reference Only):** upower/D-Bus power daemon, TLP/power-profiles-daemon device enumeration, FreeBSD `apm`/`powerd` conventions, sysfs `power_supply` ABI.
-- **SigmaOS Core Mandates:**
-  - **No Demo & No Stub:** ship real, tested code; never leave `todo!()` or dummy outputs.
-  - **SigmaOS Identity Only:** never leak upstream/external project names into shipped code, comments, or UI. Maintain `GPL-3.0-or-later`.
-  - **SOLID, GRASP & Systems Discipline:** Single Responsibility, Interface Segregation, Separation of Mechanism & Policy, Fail-Fast, Secure Defaults, DRY/KISS/YAGNI.
-  - **Git & Security Hygiene:** single `main` branch (feature branches only for isolated tests, merged after passing), zero hardcoded secrets, no stale tags/releases.
-- **Domain-Specific Rules:**
-  - **Trait composition is the contract:** new device sources implement `PowerBackend`; new device kinds extend `PowerDevice` — never bypass `DeviceManager`.
-  - **State machine integrity:** `Unknown/Charging/Discharging/Empty/FullyCharged/PendingCharge/PendingDischarge` transitions must be explicit and tested; never fabricate states for absent devices — report `is_present = false`.
-  - **sysfs is the source of truth:** read `/sys/class/power_supply/*` attributes (`energy_now`, `energy_full`, `status`, `capacity`, `time_to_empty`); reject invalid paths fail-fast.
-  - **Polling discipline:** configurable interval (default 30s); no busy-loop, no unbounded threads; `Arc<Mutex<>>` shared state stays minimal and deadlock-free.
-  - **CLI contract:** `--enumerate`, `--device-info <path>`, `--dump`, `--monitor`, `--version` — keep flags truthful with `AGENTS.md`.
-  - Keep library logic (`src/lib.rs`) decoupled from CLI parsing (`src/main.rs`); test AAA + FIRST including malformed sysfs fixtures.
+### 3.1 Non-Negotiable Directives (all SigmaOS repos)
 
-## 4. Known Gaps & Competitor Parity Checklist
+- **SigmaOS Identity Only:** No upstream distro names, trademarks, or project references in shipped code, CLI output, comments, or UI strings. Internal skills and gap matrices may name competitors for benchmarking only.
+- **No Demo, No Stub:** Every scaffold, `todo!()`, `unimplemented!()`, or dummy output must be real, tested, production-ready code before the work is considered done.
+- **No Unsafe Code:** Rust crates enforce `#![forbid(unsafe_code)]` at the crate root. Exceptions only for kernel/driver/FFI crates with explicit, justified, reviewed `unsafe` blocks.
+- **GPL-3.0-or-later:** All SigmaOS components carry `GPL-3.0-or-later`. Never introduce an incompatible license or strip license headers.
+- **Zero Hardcoded Secrets:** No API keys, tokens, passwords, or private keys in source, configuration files, or logs. Use environment variables or `SigmaOS-secret-manager`.
 
-- [ ] Add `tests/` integration tests with synthetic sysfs fixtures covering all device states and transitions.
-- [ ] udev integration (next milestone): react to `power_supply` add/remove/change uevents instead of pure polling where appropriate.
-- [ ] Suspend/hibernate hooks: integrate with logind/systemd suspend.target signals.
-- [ ] Keep `README.md`, `STATUS.md`, `AGENTS.md`, and `wiki/` aligned with implemented flags only.
+### 3.2 Component-Specific Rules
 
-## 5. Mandatory Verification Gate
+### Component-Specific Rules
+- Keep `COMPONENT.toml` truthful (`description`, `provides`, `depends_on`) and run `make verify` in `sigmaos-work/SigmaOS/` when `[contract]` fields change.
+- Load the domain skill matching this component's area (see §7) and treat the gates in `STATUS.md` §4.1/§4.1a as the definition of done.
+- On the Debian edition, prefer apt/dpkg semantics, `--dry-run`-first destructive ops, UEFI+BIOS coverage, and preseed parity; on the Arch track, pacman/libalpm equivalents.
 
-Run these checks before committing or marking any change done (never report a check as passing unless run on the final tree):
+
+### 3.3 Build & Test Commands
 
 ```sh
 cargo fmt --all -- --check
@@ -58,4 +59,46 @@ cargo build
 cargo test
 ```
 
-When `[contract]` (`provides` or `depends_on`) changes, also run `make verify` in `SigmaOS`.
+## 4. Competitor Gap Analysis
+
+Compare this component against open-source operating system equivalents. Never surface competitor names in shipped code or UI — use them only in internal skills, gap matrices, and wiki benchmarks.
+
+| Competitor OS | Equivalent Feature | SigmaOS Status | Gap | Action |
+|---------------|-------------------|----------------|-----|--------|
+| GNU coreutils | CLI utilities | Multiple repos exist | `--json` output, deterministic exit codes | Add `--json` to all CLI tools |
+
+## 5. Verification Gate (before any commit)
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --all-targets --all-features -- -D warnings
+cargo build
+cargo test
+```
+
+For `[contract]` (`provides` / `depends_on`) changes, also run:
+```sh
+make verify   # in sigmaos-work/SigmaOS/
+```
+
+## 6. Fleet Sync Requirements
+
+- Keep `COMPONENT.toml` truthful: `description` must not be a placeholder, `provides` and `depends_on` must be accurate.
+- Keep `AGENTS.md` current — must reference this skill and build/test commands.
+- Keep `tools-sigmaos.sh` functional (`info`, `test`, `build`, `check`, `status` commands).
+- Keep `wiki/` free of `$comp` placeholders; sync to GitHub Wiki (`SigmaOS.wiki.git`).
+- Keep `STATUS.md` dated and accurate.
+- Run `make verify` in `sigmaos-work/SigmaOS/` when `[contract]` fields change.
+
+## 7. How to Apply This Skill
+
+AI agents must load this skill before modifying `SigmaOS-upower`:
+
+```
+Load: ~/.agents/skills/sigmaos-universal-component-maintenance/SKILL.md
+Load: ~/.agents/skills/sigmaos-engineering-principles-extended/SKILL.md
+Load: .agents/skills/sigmaos-upower-maintenance/SKILL.md
+Load: skills/sigmaos-upower-maintenance/SKILL.md   (alternate path)
+```
+
+For domain-specific rules (Debian packaging, kernel development, desktop GUI, network protocols, security/auth, storage/filesystem), also load the matching domain skill from `~/.agents/skills/`.
