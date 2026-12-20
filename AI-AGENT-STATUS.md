@@ -8,17 +8,17 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 
 - **Component:** SigmaOS-upower
 - **Description:** Power management daemon for SigmaOS — battery, power source, and device power monitoring
-- **Implementation:** Rust crate — 2 source file(s), ~450 LOC
-- **Language:** rust · **Maturity:** beta
-- **Tests:** `tests/` present · **CI workflows:** 0
-- **Last commit:** initial implementation (2026-12-11)
-- **Working tree:** clean
+- **Implementation:** Rust crate — 2 source file(s), ~848 LOC
+- **Language:** rust · **Maturity:** Implemented
+- **Tests:** no `tests/` dir · **CI workflows:** 1
+- **Last commit:** chore: track generated skills/ directory per fleet convention (2026-12-20)
+- **Working tree:** 1 uncommitted change(s)
 
 ## Connection status
 
-- **Origin:** https://github.com/AaryanSinghChauhan09/SigmaOS-upower.git
+- **Origin:** (no origin)
 - **Unpushed commits:** 0
-- **Registry:** declared in COMPONENT.toml
+- **Registry:** NOT in COMPONENTS.toml
 - **Interconnect:** `tools-sigmaos.sh` present
 - **Provides:** upower, sigmaos-upower
 - **Depends on:** —
@@ -43,3 +43,7 @@ Fleet-wide rules (apply to every change in this repo):
 - Never commit secrets/keys/tokens — env vars or a secret manager only.
 - Component docs live in the GitHub Wiki; this file is generated status,
   not prose documentation.
+- SigmaOS ships Arch-derived and Debian-derived (trixie) tracks. For
+  Debian-edition work follow the readiness gates in `STATUS.md`
+  (§4.1/§4.1a): d-i preseed parity, `--dry-run`-first destructive ops,
+  lintian/piuparts gates, signed `InRelease`, snapshot pinning.
