@@ -1,0 +1,17 @@
+[package]
+name = "sigmaos-upower"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "Power management daemon for SigmaOS — battery, power source, and device power monitoring"
+
+[lib]
+name = "sigmaos_upower"
+path = "src/lib.rs"
+
+[[bin]]
+name = "upower"
+path = "src/main.rs"
+
+[dev-dependencies]
+tempfile = "3"

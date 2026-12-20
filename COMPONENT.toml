@@ -1,0 +1,16 @@
+[component]
+name = "SigmaOS-upower"
+tier = 2
+stability = "beta"
+language = "rust"
+description = "Power management daemon for SigmaOS — battery, power source, and device power monitoring"
+upstream = []
+
+[contract]
+provides = ["upower", "sigmaos-upower"]
+depends_on = []
+
+[maturity]
+status = "Implemented"
+test_evidence = "cargo test"
+next_milestone = "udev integration + suspend/hibernate hooks"
