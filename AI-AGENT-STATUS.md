@@ -8,7 +8,7 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 
 - **Component:** SigmaOS-upower
 - **Description:** Power management daemon for SigmaOS — battery, power source, and device power monitoring
-- **Implementation:** Rust crate — 2 source file(s), ~848 LOC
+- **Implementation:** Rust — 2 source file(s), ~848 LOC + 1 shell script(s), ~9 LOC
 - **Language:** rust · **Maturity:** Implemented
 - **Tests:** no `tests/` dir · **CI workflows:** 1
 - **Last commit:** docs(contributing): replace stub with fleet-standard guide (2026-12-21)
