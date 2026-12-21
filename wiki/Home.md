@@ -4,7 +4,7 @@ Power management daemon for SigmaOS — battery, power source, and device power 
 
 ## Overview
 
-`SigmaOS-upower` is a SigmaOS component repository. It follows the fleet-wide
+`SigmaOS-upower` — Power management daemon for SigmaOS — battery, power source, and device power monitoring. It follows the fleet-wide
 engineering principles: single responsibility, fail-fast errors, secure
 defaults, AAA-tested code, and SigmaOS identity only.
 
