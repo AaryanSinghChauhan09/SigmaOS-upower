@@ -11,7 +11,7 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 - **Implementation:** Rust crate — 2 source file(s), ~848 LOC
 - **Language:** rust · **Maturity:** Implemented
 - **Tests:** no `tests/` dir · **CI workflows:** 1
-- **Last commit:** chore: track generated skills/ directory per fleet convention (2026-12-20)
+- **Last commit:** docs(readme): document real device model + CLI (2026-12-21)
 - **Working tree:** 1 uncommitted change(s)
 
 ## Connection status
