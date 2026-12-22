@@ -6,7 +6,7 @@ Power management daemon for SigmaOS — battery, power source, and device power 
 
 SigmaOS-upower is a SigmaOS component. **Language:** rust · **Tier:** 2 · **Stability:** beta
 
-**Provides:** `upower` `sigmaos-upower`
+**Provides:** `upower`, `sigmaos-upower`
 
 **Depends on:** (none)
 
