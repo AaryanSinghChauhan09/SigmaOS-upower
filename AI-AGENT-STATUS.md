@@ -12,7 +12,7 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 - **Language:** rust · **Maturity:** Implemented
 - **Tests:** no `tests/` dir · **CI workflows:** 1
 - **Last commit:** ci: add least-privilege permissions (contents: read) (2026-12-22)
-- **Working tree:** clean
+- **Working tree:** 3 uncommitted change(s)
 
 ## Connection status
 
