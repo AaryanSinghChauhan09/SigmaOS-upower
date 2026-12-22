@@ -11,7 +11,7 @@
 
 ## 2. Connections
 
-- **Provides:** upower, sigmaos-upower
+- **Provides:** `upower`, `sigmaos-upower`
 - **Depends On:** None declared
 
 ## 3. AI Agent Rules & Competitor Parity
