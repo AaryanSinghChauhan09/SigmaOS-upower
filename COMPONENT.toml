@@ -4,6 +4,7 @@ tier = 2
 stability = "beta"
 language = "rust"
 description = "Power management daemon for SigmaOS — battery, power source, and device power monitoring"
+license = "GPL-3.0-or-later"
 upstream = []
 
 [contract]
