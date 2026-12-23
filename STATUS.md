@@ -20,6 +20,13 @@
 - **Comparable Open-Source OS Benchmarks:** see domain rules in the repository skill (distro daemon/service conventions).
 - Follow SigmaOS engineering standards: no stubs, SigmaOS identity only, single `main` branch, zero hardcoded secrets, AAA + FIRST tests.
 
+## 4. Debian-Edition Readiness
+
+- [ ] Power-device telemetry feeds the Debian-edition `sigmaos-doctor`
+      health checks (laptop lid/suspend resume).
+- [ ] Runs inside live-build chroot and `sbuild` schroot without
+      hardcoded host sysfs paths.
+
 <!-- sigmaos-whats-next:begin -->
 
 ## What's next
