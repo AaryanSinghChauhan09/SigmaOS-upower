@@ -3,7 +3,7 @@
 - **Description:** Power management daemon for SigmaOS — battery, power source, and device power monitoring
 - **Language:** rust · **Maturity:** Implemented
 - **Implementation:** Rust crate — 2 source file(s), ~848 non-empty LOC
-- **Tests:** none detected
+- **Tests:** inline/unit tests detected
 - **Provides:** `upower`, `sigmaos-upower`
 
 ## Next milestone
