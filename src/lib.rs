@@ -557,7 +557,7 @@ mod tests {
         let backend = make_sysfs_backend(&tmp);
         let mut manager = DeviceManager::new(30, tmp.path().join("upower.log"));
         manager.register_backend(Box::new(backend));
-        let mut daemon = PowerDaemon::new(manager);
+        let daemon = PowerDaemon::new(manager);
 
         // Act — enumerate populates the device map before queries.
         daemon.enumerate().unwrap();
