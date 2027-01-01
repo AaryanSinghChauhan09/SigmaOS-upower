@@ -89,7 +89,7 @@ Section: utils
 Priority: optional
 Depends: libc6
 Description: Power management daemon for SigmaOS — battery, power source, and device power monitoring
- Power management daemon for SigmaOS — battery, power source, and device power monitoring
+ SigmaOS component: Power management daemon for SigmaOS — battery, power source, and device power monitoring
 CTL
 
 PKG_DESC="$(sed -n 's/^Description: //p' "${STAGE}/DEBIAN/control" | head -1)"
