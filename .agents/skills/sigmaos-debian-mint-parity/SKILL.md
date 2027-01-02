@@ -1,6 +1,6 @@
 ---
 name: sigmaos-debian-mint-parity
-description: Debian trixie and Linux Mint parity rules for SigmaOS-upower (system, Rust).
+description: Debian trixie and Linux Mint parity rules for SigmaOS-upower (system_tool, Rust).
 ---
 
 # SigmaOS-upower — Debian & Linux Mint Parity Skill
@@ -11,7 +11,7 @@ Apply this skill when aligning `SigmaOS-upower` (`Init System & Service Supervis
 
 - **Debian Benchmark:** Debian `systemd` / `sysvinit` / Devuan `openrc`/`runit` unit separation and `policy-rc.d` discipline
 - **Linux Mint Benchmark:** Linux Mint desktop session service readiness, non-blocking startup, and clear service diagnostics
-- **Contract:** `provides`: `upower`, `sigmaos-upower` · `depends_on`: none
+- **Contract:** `provides`: `upower`, `sigmaos-upower`, `suspend`, `hibernate`, `hybrid-sleep`, `power-policy`, `sleep-controller` · `depends_on`: none
 
 ## 2. Debian-Derived Engineering Practices
 
@@ -63,3 +63,9 @@ Apply this skill when aligning `SigmaOS-upower` (`Init System & Service Supervis
 - **Mechanism vs. Policy & CQS:** separate mechanism (execution/I/O) from policy (config/rules), and keep Queries side-effect-free (CQS/CQRS).
 - **Systems & Power of Ten:** bound all loops, queues, and allocations; check every return value; prefer Zero-Copy slicing, Locality of Reference, Mechanical Sympathy, and Priority Inversion Avoidance.
 - **Evolution & Simplicity:** apply Gall's Law (grow complex systems from working simple ones), Rule of Three (extract on 3rd duplication), and Composition over Configuration.
+
+## 5. GNU & Linux Standards
+
+- **GNU CLI & streaming discipline:** support `--help`, `--version`, and `--` end-of-options; avoid arbitrary line-length or buffer limits; keep streaming I/O binary-safe (`OsStr`/byte slices) with O(1) memory where possible.
+- **POSIX & GNU parity:** honor `POSIXLY_CORRECT`, `LC_ALL`/`LANG` (`C`/`POSIX` vs UTF-8), exact exit-status conventions (e.g., `0`/`1`/`2`/`125`/`126`/`127`), and clean `SIGPIPE` / `EPIPE` handling.
+- **Linux kernel & `/proc`/`/sys` hygiene:** probe `/proc` and `/sys` non-blockingly, handle missing optional kernel interfaces gracefully, and prefer namespaces/`seccomp`/AppArmor/`nftables` least-privilege confinement.

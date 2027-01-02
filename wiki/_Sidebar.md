@@ -1,6 +1,7 @@
 ## SigmaOS-upower
 
 - [Home](Home.md)
+- [Development-Plan](Development-Plan.md) — SigmaOS-upower — Development Plan
 - [upower_Wiki](upower_Wiki.md) — SigmaOS-upower Component Wiki
 
 ## Fleet
