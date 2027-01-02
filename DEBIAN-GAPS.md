@@ -1,7 +1,7 @@
 # SigmaOS-upower — Gaps to Become a Complete Debian Linux Distribution Component
 
 > **Component:** `SigmaOS-upower` · **Language:** `rust` · **Declared Status:** `Implemented`
-> **Description:** Power management daemon for SigmaOS — battery, power source, and device power monitoring
+> **Description:** Power management daemon for SigmaOS — battery, power source, device power monitoring, suspend/hibernate/hybrid-sleep hooks, lid-close and critical-battery policy
 
 ## Current Debian-Track Readiness Snapshot
 
@@ -12,8 +12,8 @@
 - **CI Workflows (`.github/workflows/`):** Present
 - **Wiki Staging (`wiki/Home.md`):** Present
 - **Rust Memory Safety:** Enforced (`#![forbid(unsafe_code)]`)
-- **Contract Provides:** `upower`, `sigmaos-upower`
-- **Next Declared Milestone:** udev integration + suspend/hibernate hooks
+- **Contract Provides:** `upower`, `sigmaos-upower`, `suspend`, `hibernate`, `hybrid-sleep`, `power-policy`, `sleep-controller`
+- **Next Declared Milestone:** udev KOBJECT_UEVENT integration for real-time lid/AC-change events; logind inhibitor lock before sleep transition
 
 ## Gaps to Fill for Full Debian Distribution Parity
 
