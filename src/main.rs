@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 //! upower CLI — power device query interface for SigmaOS.
 
 use sigmaos_upower::{
