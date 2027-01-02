@@ -458,6 +458,488 @@ pub struct CliOptions {
     pub version: bool,
 }
 
+// ─── Suspend / hibernate hooks ────────────────────────────────────────────────
+
+/// Target sleep state for the platform.
+///
+/// Maps directly to the values written to `/sys/power/state` on Linux.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SleepState {
+    /// Suspend-to-RAM (S3 / `mem`).  Fastest wakeup; requires power to keep RAM refreshed.
+    Suspend,
+    /// Suspend-to-disk (S4 / `disk` + `platform` hint).  Zero standby power; slowest wakeup.
+    Hibernate,
+    /// Hybrid: write a hibernation image and then suspend.
+    /// If power is lost the image is restored; if not, wakeup is fast.
+    HybridSleep,
+}
+
+impl SleepState {
+    /// The string written to `/sys/power/state`.
+    pub fn kernel_state(self) -> &'static str {
+        match self {
+            Self::Suspend => "mem",
+            Self::Hibernate => "disk",
+            Self::HybridSleep => "disk",
+        }
+    }
+
+    /// For `disk` states, the sub-state written to `/sys/power/disk`.
+    pub fn disk_mode(self) -> Option<&'static str> {
+        match self {
+            Self::Hibernate => Some("platform"),
+            Self::HybridSleep => Some("suspend"),
+            Self::Suspend => None,
+        }
+    }
+
+    /// Human-readable name.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Suspend => "suspend",
+            Self::Hibernate => "hibernate",
+            Self::HybridSleep => "hybrid-sleep",
+        }
+    }
+}
+
+/// Result of a sleep-readiness check.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SleepSupport {
+    /// The kernel exposes the requested sleep state.
+    Supported,
+    /// The kernel's `/sys/power/state` does not list the requested state.
+    Unsupported(String),
+    /// The `/sys/power/state` file could not be read.
+    Unknown(String),
+}
+
+/// Power sleep controller — writes to `/sys/power/state` and associated sysfs knobs.
+///
+/// All file-system paths are overridable via constructor arguments so that
+/// tests can exercise the full code path without root access.
+pub struct SleepController {
+    /// Path to `/sys/power/state` (overridable for tests).
+    power_state_path: std::path::PathBuf,
+    /// Path to `/sys/power/disk` (overridable for tests).
+    power_disk_path: std::path::PathBuf,
+    /// Path to `/sys/power/mem_sleep` (overridable for tests; controls `s2idle` vs `deep`).
+    mem_sleep_path: std::path::PathBuf,
+}
+
+impl SleepController {
+    /// Create a controller pointing at the real kernel sysfs paths.
+    pub fn new() -> Self {
+        Self {
+            power_state_path: "/sys/power/state".into(),
+            power_disk_path: "/sys/power/disk".into(),
+            mem_sleep_path: "/sys/power/mem_sleep".into(),
+        }
+    }
+
+    /// Create a controller with custom sysfs paths (for testing).
+    pub fn with_paths(
+        power_state_path: impl Into<std::path::PathBuf>,
+        power_disk_path: impl Into<std::path::PathBuf>,
+        mem_sleep_path: impl Into<std::path::PathBuf>,
+    ) -> Self {
+        Self {
+            power_state_path: power_state_path.into(),
+            power_disk_path: power_disk_path.into(),
+            mem_sleep_path: mem_sleep_path.into(),
+        }
+    }
+
+    /// Check whether `target` is supported by the running kernel.
+    ///
+    /// Reads `/sys/power/state` and looks for the matching token.
+    pub fn check_support(&self, target: SleepState) -> SleepSupport {
+        match std::fs::read_to_string(&self.power_state_path) {
+            Ok(content) => {
+                let kernel_tok = target.kernel_state();
+                if content.split_whitespace().any(|t| t == kernel_tok) {
+                    SleepSupport::Supported
+                } else {
+                    SleepSupport::Unsupported(format!(
+                        "kernel does not list '{}' in {:?}: found '{}'",
+                        kernel_tok,
+                        self.power_state_path,
+                        content.trim()
+                    ))
+                }
+            }
+            Err(e) => {
+                SleepSupport::Unknown(format!("cannot read {:?}: {e}", self.power_state_path))
+            }
+        }
+    }
+
+    /// Read the list of available sleep states from the kernel.
+    ///
+    /// Returns the raw tokens from `/sys/power/state` (e.g. `["freeze", "mem", "disk"]`).
+    pub fn available_states(&self) -> Vec<String> {
+        std::fs::read_to_string(&self.power_state_path)
+            .map(|s| s.split_whitespace().map(str::to_string).collect())
+            .unwrap_or_default()
+    }
+
+    /// Read the current mem-sleep mode (e.g. `"s2idle"`, `"shallow"`, `"deep"`).
+    pub fn mem_sleep_mode(&self) -> Option<String> {
+        let content = std::fs::read_to_string(&self.mem_sleep_path).ok()?;
+        // The active mode is wrapped in `[...]`; return it without brackets.
+        content
+            .split_whitespace()
+            .find(|tok| tok.starts_with('[') && tok.ends_with(']'))
+            .map(|tok| tok[1..tok.len() - 1].to_string())
+    }
+
+    /// Request the system enter `target` sleep state.
+    ///
+    /// This function:
+    /// 1. Checks that the target state is supported.
+    /// 2. For disk-based states, writes the sub-mode to `/sys/power/disk`.
+    /// 3. Writes the kernel state string to `/sys/power/state`.
+    ///
+    /// On real hardware the write to `/sys/power/state` does not return until
+    /// the system wakes.  In test environments (fake paths) it is a normal
+    /// file write that returns immediately.
+    ///
+    /// Returns `Err` before any write if the state is not supported, so that
+    /// callers can detect unsupported sleep states without attempting the
+    /// transition.
+    pub fn request_sleep(&self, target: SleepState) -> PowerResult<()> {
+        match self.check_support(target) {
+            SleepSupport::Supported => {}
+            SleepSupport::Unsupported(reason) => {
+                return Err(PowerError::InvalidValue(reason));
+            }
+            SleepSupport::Unknown(reason) => {
+                return Err(PowerError::IoError(reason));
+            }
+        }
+
+        // For disk-based states, set the sub-mode first.
+        if let Some(disk_mode) = target.disk_mode() {
+            std::fs::write(&self.power_disk_path, disk_mode).map_err(|e| {
+                PowerError::IoError(format!(
+                    "cannot write disk mode '{}' to {:?}: {e}",
+                    disk_mode, self.power_disk_path
+                ))
+            })?;
+        }
+
+        // Trigger the sleep transition.
+        let state_tok = target.kernel_state();
+        std::fs::write(&self.power_state_path, state_tok).map_err(|e| {
+            PowerError::IoError(format!(
+                "cannot write '{}' to {:?}: {e}",
+                state_tok, self.power_state_path
+            ))
+        })?;
+
+        Ok(())
+    }
+}
+
+impl Default for SleepController {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Lid event — reported by ACPI or platform drivers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LidEvent {
+    Closed,
+    Opened,
+}
+
+/// Idle/lid-close power policy — decides what `SleepController` action to take.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PowerPolicy {
+    /// What to do when the lid is closed on AC power.
+    pub lid_close_on_ac: LidAction,
+    /// What to do when the lid is closed on battery.
+    pub lid_close_on_battery: LidAction,
+    /// Battery percentage below which an automatic sleep is triggered.
+    pub critical_battery_threshold: u8,
+    /// Sleep state used for the critical-battery action.
+    pub critical_battery_action: LidAction,
+}
+
+/// Action taken on a lid-close or idle event.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LidAction {
+    DoNothing,
+    Suspend,
+    Hibernate,
+    HybridSleep,
+    PowerOff,
+}
+
+impl LidAction {
+    /// Map the action to a [`SleepState`], if applicable.
+    pub fn sleep_state(self) -> Option<SleepState> {
+        match self {
+            Self::Suspend => Some(SleepState::Suspend),
+            Self::Hibernate => Some(SleepState::Hibernate),
+            Self::HybridSleep => Some(SleepState::HybridSleep),
+            Self::DoNothing | Self::PowerOff => None,
+        }
+    }
+}
+
+impl Default for PowerPolicy {
+    fn default() -> Self {
+        Self {
+            lid_close_on_ac: LidAction::DoNothing,
+            lid_close_on_battery: LidAction::Suspend,
+            critical_battery_threshold: 5,
+            critical_battery_action: LidAction::Hibernate,
+        }
+    }
+}
+
+impl PowerPolicy {
+    /// Determine the action to take for a lid event given the current AC state.
+    pub fn lid_action(&self, event: LidEvent, ac_connected: bool) -> LidAction {
+        if event == LidEvent::Opened {
+            return LidAction::DoNothing;
+        }
+        if ac_connected {
+            self.lid_close_on_ac
+        } else {
+            self.lid_close_on_battery
+        }
+    }
+
+    /// Determine the action for the given battery percentage.
+    ///
+    /// Returns the critical-battery action when `percentage` is at or below
+    /// the configured threshold, otherwise `DoNothing`.
+    pub fn battery_action(&self, percentage: f64) -> LidAction {
+        if percentage <= f64::from(self.critical_battery_threshold) {
+            self.critical_battery_action
+        } else {
+            LidAction::DoNothing
+        }
+    }
+}
+
+#[cfg(test)]
+mod sleep_tests {
+    use super::*;
+
+    // Helper: create a fake /sys/power/state file with the given content.
+    fn fake_power_state(tmp: &tempfile::TempDir, content: &str) -> std::path::PathBuf {
+        let p = tmp.path().join("power_state");
+        std::fs::write(&p, content).unwrap();
+        p
+    }
+
+    fn fake_power_disk(tmp: &tempfile::TempDir) -> std::path::PathBuf {
+        let p = tmp.path().join("power_disk");
+        std::fs::write(&p, "platform").unwrap();
+        p
+    }
+
+    fn fake_mem_sleep(tmp: &tempfile::TempDir, content: &str) -> std::path::PathBuf {
+        let p = tmp.path().join("mem_sleep");
+        std::fs::write(&p, content).unwrap();
+        p
+    }
+
+    #[test]
+    fn check_support_mem_listed_aaa() {
+        // Arrange
+        let tmp = tempfile::TempDir::new().unwrap();
+        let state_p = fake_power_state(&tmp, "freeze mem disk\n");
+        let ctrl =
+            SleepController::with_paths(&state_p, tmp.path().join("pd"), tmp.path().join("ms"));
+        // Act
+        let result = ctrl.check_support(SleepState::Suspend);
+        // Assert
+        assert_eq!(result, SleepSupport::Supported);
+    }
+
+    #[test]
+    fn check_support_disk_not_listed_aaa() {
+        // Arrange
+        let tmp = tempfile::TempDir::new().unwrap();
+        let state_p = fake_power_state(&tmp, "freeze mem\n");
+        let ctrl =
+            SleepController::with_paths(&state_p, tmp.path().join("pd"), tmp.path().join("ms"));
+        // Act
+        let result = ctrl.check_support(SleepState::Hibernate);
+        // Assert
+        assert!(matches!(result, SleepSupport::Unsupported(_)));
+    }
+
+    #[test]
+    fn check_support_missing_file_returns_unknown_aaa() {
+        // Arrange
+        let tmp = tempfile::TempDir::new().unwrap();
+        let ctrl = SleepController::with_paths(
+            tmp.path().join("nonexistent"),
+            tmp.path().join("pd"),
+            tmp.path().join("ms"),
+        );
+        // Act
+        let result = ctrl.check_support(SleepState::Suspend);
+        // Assert
+        assert!(matches!(result, SleepSupport::Unknown(_)));
+    }
+
+    #[test]
+    fn request_sleep_suspend_writes_mem_aaa() {
+        // Arrange
+        let tmp = tempfile::TempDir::new().unwrap();
+        let state_p = fake_power_state(&tmp, "freeze mem disk\n");
+        let disk_p = fake_power_disk(&tmp);
+        let mem_p = fake_mem_sleep(&tmp, "[deep] s2idle\n");
+        let ctrl = SleepController::with_paths(&state_p, &disk_p, &mem_p);
+        // Act
+        ctrl.request_sleep(SleepState::Suspend).expect("suspend ok");
+        // Assert: "mem" was written to the state file
+        let written = std::fs::read_to_string(&state_p).unwrap();
+        assert_eq!(written, "mem");
+    }
+
+    #[test]
+    fn request_sleep_hibernate_writes_disk_mode_aaa() {
+        // Arrange
+        let tmp = tempfile::TempDir::new().unwrap();
+        let state_p = fake_power_state(&tmp, "freeze mem disk\n");
+        let disk_p = fake_power_disk(&tmp);
+        let mem_p = fake_mem_sleep(&tmp, "s2idle\n");
+        let ctrl = SleepController::with_paths(&state_p, &disk_p, &mem_p);
+        // Act
+        ctrl.request_sleep(SleepState::Hibernate)
+            .expect("hibernate ok");
+        // Assert: disk mode "platform" then state "disk"
+        let disk_written = std::fs::read_to_string(&disk_p).unwrap();
+        assert_eq!(disk_written, "platform");
+        let state_written = std::fs::read_to_string(&state_p).unwrap();
+        assert_eq!(state_written, "disk");
+    }
+
+    #[test]
+    fn request_sleep_unsupported_state_rejected_aaa() {
+        // Arrange: state file lists only "freeze"
+        let tmp = tempfile::TempDir::new().unwrap();
+        let state_p = fake_power_state(&tmp, "freeze\n");
+        let ctrl =
+            SleepController::with_paths(&state_p, tmp.path().join("pd"), tmp.path().join("ms"));
+        // Act
+        let err = ctrl
+            .request_sleep(SleepState::Suspend)
+            .expect_err("must fail");
+        // Assert
+        assert!(matches!(err, PowerError::InvalidValue(_)));
+    }
+
+    #[test]
+    fn available_states_lists_tokens_aaa() {
+        // Arrange
+        let tmp = tempfile::TempDir::new().unwrap();
+        let state_p = fake_power_state(&tmp, "freeze mem disk\n");
+        let ctrl =
+            SleepController::with_paths(&state_p, tmp.path().join("pd"), tmp.path().join("ms"));
+        // Act
+        let states = ctrl.available_states();
+        // Assert
+        assert_eq!(states, vec!["freeze", "mem", "disk"]);
+    }
+
+    #[test]
+    fn mem_sleep_mode_parses_active_aaa() {
+        // Arrange: "[deep]" is the active mode
+        let tmp = tempfile::TempDir::new().unwrap();
+        let mem_p = fake_mem_sleep(&tmp, "s2idle [deep]\n");
+        let ctrl =
+            SleepController::with_paths(tmp.path().join("ps"), tmp.path().join("pd"), &mem_p);
+        // Act
+        let mode = ctrl.mem_sleep_mode();
+        // Assert
+        assert_eq!(mode, Some("deep".to_string()));
+    }
+
+    #[test]
+    fn mem_sleep_mode_none_when_no_brackets_aaa() {
+        // Arrange
+        let tmp = tempfile::TempDir::new().unwrap();
+        let mem_p = fake_mem_sleep(&tmp, "s2idle deep\n");
+        let ctrl =
+            SleepController::with_paths(tmp.path().join("ps"), tmp.path().join("pd"), &mem_p);
+        // Act
+        let mode = ctrl.mem_sleep_mode();
+        // Assert
+        assert_eq!(mode, None);
+    }
+
+    // ── PowerPolicy ──────────────────────────────────────────────────────────
+
+    #[test]
+    fn policy_lid_close_on_battery_suspends_aaa() {
+        // Arrange
+        let policy = PowerPolicy::default();
+        // Act
+        let action = policy.lid_action(LidEvent::Closed, false);
+        // Assert
+        assert_eq!(action, LidAction::Suspend);
+    }
+
+    #[test]
+    fn policy_lid_close_on_ac_does_nothing_aaa() {
+        // Arrange
+        let policy = PowerPolicy::default();
+        // Act
+        let action = policy.lid_action(LidEvent::Closed, true);
+        // Assert
+        assert_eq!(action, LidAction::DoNothing);
+    }
+
+    #[test]
+    fn policy_lid_open_always_does_nothing_aaa() {
+        // Arrange
+        let policy = PowerPolicy::default();
+        // Act: lid opened regardless of AC state
+        assert_eq!(
+            policy.lid_action(LidEvent::Opened, false),
+            LidAction::DoNothing
+        );
+        assert_eq!(
+            policy.lid_action(LidEvent::Opened, true),
+            LidAction::DoNothing
+        );
+    }
+
+    #[test]
+    fn policy_critical_battery_triggers_hibernate_aaa() {
+        // Arrange: threshold is 5%
+        let policy = PowerPolicy::default();
+        // Act
+        let at_threshold = policy.battery_action(5.0);
+        let below = policy.battery_action(2.0);
+        let above = policy.battery_action(6.0);
+        // Assert
+        assert_eq!(at_threshold, LidAction::Hibernate);
+        assert_eq!(below, LidAction::Hibernate);
+        assert_eq!(above, LidAction::DoNothing);
+    }
+
+    #[test]
+    fn sleep_state_labels_match_kernel_tokens_aaa() {
+        // Arrange / Act / Assert
+        assert_eq!(SleepState::Suspend.kernel_state(), "mem");
+        assert_eq!(SleepState::Hibernate.kernel_state(), "disk");
+        assert_eq!(SleepState::HybridSleep.kernel_state(), "disk");
+        assert_eq!(SleepState::Suspend.disk_mode(), None);
+        assert_eq!(SleepState::Hibernate.disk_mode(), Some("platform"));
+        assert_eq!(SleepState::HybridSleep.disk_mode(), Some("suspend"));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

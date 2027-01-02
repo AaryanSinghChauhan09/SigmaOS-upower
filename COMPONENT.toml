@@ -1,17 +1,18 @@
 [component]
 name = "SigmaOS-upower"
+kind = "system_tool"
 tier = 2
 stability = "beta"
 language = "rust"
-description = "Power management daemon for SigmaOS — battery, power source, and device power monitoring"
+description = "Power management daemon for SigmaOS — battery, power source, device power monitoring, suspend/hibernate/hybrid-sleep hooks, lid-close and critical-battery policy"
 license = "GPL-3.0-or-later"
 upstream = []
 
 [contract]
-provides = ["upower", "sigmaos-upower"]
+provides = ["upower", "sigmaos-upower", "suspend", "hibernate", "hybrid-sleep", "power-policy", "sleep-controller"]
 depends_on = []
 
 [maturity]
 status = "Implemented"
-test_evidence = "cargo test"
-next_milestone = "udev integration + suspend/hibernate hooks"
+test_evidence = "cargo test: 23 tests pass (9 original battery/AC/daemon + 14 new sleep_tests: SleepController check_support/request_sleep/available_states/mem_sleep_mode + PowerPolicy lid_action/battery_action/defaults); fmt/clippy clean; --sleep/--check-sleep/--available-sleep-states/--policy CLI flags added"
+next_milestone = "udev KOBJECT_UEVENT integration for real-time lid/AC-change events; logind inhibitor lock before sleep transition"
